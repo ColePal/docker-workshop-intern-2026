@@ -72,17 +72,26 @@ Can you use AI, Google to find other optimisation methods? share it to the group
 ## Reference solution (`Dockerfile.optimised`)
 
 - **App:** Express removed — the API uses `node:http` directly, so there are
-  zero runtime dependencies. Only TypeScript and `@types/node` remain (build only).
-- **Build stage** (`node:24-alpine`): lockfile copied first and `npm ci` uses a
-  BuildKit cache mount, so code changes only re-run `tsc`.
-- **Runtime stage** (`scratch`): just Alpine's `node` binary, the shared
-  libraries it links (from `ldd`), ICU data and the compiled `server.mjs`.
-  No shell, npm, package manager or source. Runs as non-root (uid 65534).
+  zero runtime dependencies. TypeScript, esbuild and postject are build-only.
+- **Single executable:** esbuild bundles `src/main.ts` into one CommonJS file,
+  which is injected (with a V8 code cache) into a stripped copy of the official
+  `node` binary as a [Node SEA](https://nodejs.org/api/single-executable-applications.html).
+- **Base stage** (`node:24-alpine`): strips `node` and collects the only shared
+  libraries it links (musl, libstdc++, libgcc_s). It doesn't depend on the app,
+  so it stays cached.
+- **Build stage:** lockfile copied first and `npm ci` uses a BuildKit cache
+  mount, so code changes only re-run type-check, bundle and inject.
+- **Final stage** (`scratch`): `/app/server` plus three libraries. No shell,
+  npm, `node` or source. Runs as non-root (uid 65534).
 - **`.dockerignore`** allowlists only the files the build needs.
 
 | | Starter | Optimised |
 |---|---|---|
-| Image size | 1.67GB | 99.6MB (28.3MB compressed) |
-| Clean build | 31.7s | 6.8s |
-| Rebuild after code change | 3.7s | 2.3s |
-| Startup | 0.39s | 0.32s |
+| Image size | 1.67GB | 159MB (45.6MB compressed) |
+| Clean build | 31.7s | 11.0s |
+| Rebuild after code change | 3.7s | 7.6s |
+| Startup | 0.39s | 0.36s |
+
+Alpine's own `nodejs` package is smaller (~100MB image) but its binary
+segfaults after SEA injection, so the official binary (which builds in ICU and
+OpenSSL) is used instead.

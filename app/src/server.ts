@@ -80,10 +80,12 @@ export const app = createServer((req, res) => {
   });
 });
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+export function start() {
   const port = Number(process.env.PORT ?? 3000);
   app.listen(port, "0.0.0.0", () => {
     console.log(`Workshop API listening on port ${port}; data: ${dataFile}`);
   });
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => app.close(() => process.exit(0)));
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) start();
