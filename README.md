@@ -68,3 +68,21 @@ Things to look into:
 
 Can you use AI, Google to find other optimisation methods? share it to the group
 
+
+## Reference solution (`Dockerfile.optimised`)
+
+- **App:** Express removed — the API uses `node:http` directly, so there are
+  zero runtime dependencies. Only TypeScript and `@types/node` remain (build only).
+- **Build stage** (`node:24-alpine`): lockfile copied first and `npm ci` uses a
+  BuildKit cache mount, so code changes only re-run `tsc`.
+- **Runtime stage** (`scratch`): just Alpine's `node` binary, the shared
+  libraries it links (from `ldd`), ICU data and the compiled `server.mjs`.
+  No shell, npm, package manager or source. Runs as non-root (uid 65534).
+- **`.dockerignore`** allowlists only the files the build needs.
+
+| | Starter | Optimised |
+|---|---|---|
+| Image size | 1.67GB | 99.6MB (28.3MB compressed) |
+| Clean build | 31.7s | 6.8s |
+| Rebuild after code change | 3.7s | 2.3s |
+| Startup | 0.39s | 0.32s |

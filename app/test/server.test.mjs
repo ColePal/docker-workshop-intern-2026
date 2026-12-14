@@ -39,6 +39,7 @@ test("API validates requests, persists items, and reports corrupt storage withou
     method: "POST", headers: { "Content-Type": "application/json" }, body: "{",
   });
   assert.equal(malformed.status, 400);
+  assert.equal((await post({ name: "a".repeat(11 * 1024) })).status, 413);
   writeFileSync(join(dir, "items.json"), "corrupt");
   assert.equal((await fetch(`${base}/items`)).status, 500);
   assert.equal((await post({ name: "Must not overwrite" })).status, 500);

@@ -1,11 +1,30 @@
-FROM node:24
+# syntax=docker/dockerfile:1
+
+# Build: full Node toolchain + TypeScript. Never shipped.
+FROM node:24-alpine AS build
 WORKDIR /app
+COPY app/package.json app/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY app/tsconfig.json ./
+COPY app/src ./src
+RUN npx tsc
 
-COPY . .
-WORKDIR /app/app
+# Runtime deps: Alpine's node binary plus only the shared libraries it links.
+# Independent of the app source, so it stays cached across code changes.
+FROM alpine:3.23 AS runtime
+RUN apk add --no-cache nodejs \
+ && mkdir -p /rootfs/usr/bin /rootfs/tmp /rootfs/app/data \
+ && cp /usr/bin/node /rootfs/usr/bin/ \
+ && ldd /usr/bin/node | awk '$(NF-1) ~ /^\// {print $(NF-1)} $1 ~ /^\// {print $1}' \
+    | sort -u | xargs -I{} cp -L --parents {} /rootfs/ \
+ && cp -a --parents /usr/share/icu /rootfs/ \
+ && chown 65534:65534 /rootfs/app/data && chmod 1777 /rootfs/tmp
 
-RUN npm ci && npm run build
-
-ENV DATA_DIR=/app/data
+FROM scratch
+COPY --from=runtime /rootfs /
+WORKDIR /app
+ENV NODE_ENV=production DATA_DIR=/app/data
+USER 65534:65534
+COPY --from=build /app/dist/server.js ./server.mjs
 EXPOSE 3000
-CMD ["node", "dist/server.js"]
+CMD ["/usr/bin/node", "server.mjs"]
