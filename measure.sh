@@ -7,7 +7,8 @@ cd "$(dirname "$0")"
 variant=${1:-starter}
 case $variant in starter|optimised) ;; *) echo "usage: $0 [starter|optimised]" >&2; exit 1 ;; esac
 file=Dockerfile.$variant image=docker-workshop:$variant name=measure-$variant
-port=${PORT:-3000} src=app/src/server.ts log=$(mktemp)
+port=${PORT:-3000} log=$(mktemp)
+src=app/src/server.ts; [ "$variant" = optimised ] && src=app/src/server.c
 TIMEFORMAT=%R
 
 # Prints the seconds a command took; shows its output and stops if it fails.

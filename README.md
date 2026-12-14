@@ -71,27 +71,27 @@ Can you use AI, Google to find other optimisation methods? share it to the group
 
 ## Reference solution (`Dockerfile.optimised`)
 
-- **App:** Express removed — the API uses `node:http` directly, so there are
-  zero runtime dependencies. TypeScript, esbuild and postject are build-only.
-- **Single executable:** esbuild bundles `src/main.ts` into one CommonJS file,
-  which is injected (with a V8 code cache) into a stripped copy of the official
-  `node` binary as a [Node SEA](https://nodejs.org/api/single-executable-applications.html).
-- **Base stage** (`node:24-alpine`): strips `node` and collects the only shared
-  libraries it links (musl, libstdc++, libgcc_s). It doesn't depend on the app,
-  so it stays cached.
-- **Build stage:** lockfile copied first and `npm ci` uses a BuildKit cache
-  mount, so code changes only re-run type-check, bundle and inject.
-- **Final stage** (`scratch`): `/app/server` plus three libraries. No shell,
-  npm, `node` or source. Runs as non-root (uid 65534).
-- **`.dockerignore`** allowlists only the files the build needs.
+- **App in C:** [`app/src/server.c`](app/src/server.c) is a dependency-free
+  port of `server.ts` (which is kept only for the starter baseline). It speaks
+  HTTP/1.1 with keep-alive and chunked bodies, uses a thread per connection,
+  and has its own JSON parser/serializer that follows `JSON.parse`/`JSON.stringify` and
+  `express.json()` rules (10kb limit, strict top-level, key order, number
+  formatting, UTF-16 name length).
+- **Build stage** (`alpine:3.23`): `tcc` + static musl compiles it in ~10ms
+  into a ~115KB static binary. The toolchain layer doesn't depend on the
+  source, and the apk cache mount survives `--no-cache` builds.
+- **Final stage** (`scratch`): the binary and an empty `data/` dir owned by
+  uid 65534 — no libc, shell or anything else. Runs as non-root.
+- **`Dockerfile.optimised.dockerignore`** sends only `server.c` as build context.
+- **Parity test:** `./app/test/api.sh <image>` runs the same black-box checks
+  against any image, e.g. `docker-workshop:starter` and `docker-workshop:optimised`.
 
 | | Starter | Optimised |
 |---|---|---|
-| Image size | 1.67GB | 159MB (45.6MB compressed) |
-| Clean build | 31.7s | 11.0s |
-| Rebuild after code change | 3.7s | 7.6s |
-| Startup | 0.39s | 0.36s |
+| Image size | 1.68GB | 199kB (56kB compressed) |
+| Clean build | 4.6s (31.7s with base image pull) | 2.3s |
+| Rebuild after code change | 4.4s | 1.1s |
+| Startup | 0.38s | 0.18s |
 
-Alpine's own `nodejs` package is smaller (~100MB image) but its binary
-segfaults after SEA injection, so the official binary (which builds in ICU and
-OpenSSL) is used instead.
+Known differences from Express: gzip/deflate request bodies and non-UTF-8
+charsets return 500, and unknown routes return a JSON 404.
