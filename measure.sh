@@ -38,14 +38,31 @@ echo "// rebuild $(date +%s)" >> "$src"
 rebuild=$(timed docker build -f "$file" -t "$image" .)
 mv "$src.bak" "$src"
 
-echo "3/3 Startup time (docker run until /health responds)..."
+start_and_check_health() {
+  docker run -d --name "$name" -p "127.0.0.1:$port:3000" "$image" || return 1
+
+  local deadline=$((SECONDS + 30)) status
+  while (( SECONDS < deadline )); do
+    if status=$(curl --silent --max-time 1 --output /dev/null \
+      --write-out '%{http_code}' "http://127.0.0.1:$port/health") && [[ $status == 2?? ]]; then
+      return 0
+    fi
+    sleep 0.1
+  done
+
+  echo "Health check failed: /health did not return HTTP 2xx within 30 seconds (last status: ${status:-none})." >&2
+  docker logs --tail 20 "$name" >&2
+  return 1
+}
+
+echo "3/3 Startup time (docker run until /health returns HTTP 2xx)..."
 docker rm -f "$name" >/dev/null 2>&1 || true
-startup=$(timed sh -c "docker run -d --rm --name $name -p $port:3000 $image &&
-  i=0; until curl -sf localhost:$port/health; do i=\$((i+1)); [ \$i -gt 300 ] && exit 1; sleep 0.1; done")
+startup=$(timed start_and_check_health)
 
 size=$(docker image ls "$image" --format '{{.Size}}')
 
 echo
+echo "Health check passed."
 echo "Results for $variant"
 printf '  %-28s %s\n' "Image size" "$size" \
   "Clean build time" "${clean}s" \

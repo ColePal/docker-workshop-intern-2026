@@ -36,7 +36,9 @@ It measures:
 - **Clean build time:** a build with no cache
 - **Rebuild after a code change:** it temporarily adds a comment to
   `app/src/server.ts`, rebuilds, then puts the file back
-- **Startup time:** from `docker run` until `/health` responds
+- **Startup time:** from `docker run` until `/health` returns HTTP 2xx.
+  If the health check doesn't pass within 30 seconds of starting the
+  container, the script exits nonzero without reporting benchmark results.
 
 Stop the compose app first (`docker compose -f docker-compose.starter.yml down`),
 or pick a free port: `PORT=3005 ./measure.sh starter`.
