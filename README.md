@@ -65,14 +65,6 @@ Things to look into:
 - **Multistage build:** TypeScript and type definitions are only needed to
   *compile* the app. Build in one stage, then copy only `dist/` and production
   dependencies (`npm ci --omit=dev`) into a clean final stage.
-- **Layer order / caching:** the starter runs `COPY . .` before `npm ci`, so
-  any code change reinstalls every dependency. Copy `package.json` and
-  `package-lock.json` first, run `npm ci`, *then* copy the source.
-- **`.dockerignore`:** there isn't one. Keep `.git`, `node_modules`, `dist`
-  and other clutter out of the build context.
-- **Leftovers:** the npm cache, source code and tests all end up in the final
-  image. Does the running app need any of them?
-- **Startup:** the starter runs `node` directly, which is fast. Don't make it
-  slower (for example by starting through `npm start`, which adds an extra
-  process and delay).
+
+Can you use AI, Google to find other optimisation methods? share it to the group
 
